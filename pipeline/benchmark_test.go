@@ -1,4 +1,4 @@
-package main
+package pipeline
 
 import (
 	"context"
@@ -81,7 +81,6 @@ func BenchmarkPipeWorkers(b *testing.B) {
 				ch := CountingSource(ctx, numItems)
 				outCh, errCh := Pipe(ctx, ch, DeterministicDouble, workers)
 
-				// var count int64
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
@@ -91,7 +90,6 @@ func BenchmarkPipeWorkers(b *testing.B) {
 							if !ok {
 								return
 							}
-							// atomic.AddInt64(&count, 1)
 						case _, ok := <-errCh:
 							if !ok {
 								return

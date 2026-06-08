@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"pipelines/pipeline"
 	"time"
 )
 
@@ -11,11 +12,11 @@ func main() {
 	_ = cancel
 
 	ch := Source(ctx)
-	chans := Fork(ch, 2)
-	ch1, errCh1 := Pipe(ctx, chans[0], Double, 10)
-	ch2, errCh2 := Pipe(ctx, chans[1], Halve, 1)
-	outCh := Join(ch1, ch2)
-	errCh := Join(errCh1, errCh2)
+	chans := pipeline.Fork(ch, 2)
+	ch1, errCh1 := pipeline.Pipe(ctx, chans[0], Double, 20)
+	ch2, errCh2 := pipeline.Pipe(ctx, chans[1], Halve, 5)
+	outCh := pipeline.Join(ch1, ch2)
+	errCh := pipeline.Join(errCh1, errCh2)
 
 	go func() {
 		for {
