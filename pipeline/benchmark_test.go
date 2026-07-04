@@ -188,3 +188,53 @@ func BenchmarkCancelOrSend(b *testing.B) {
 		CancelOrSend(ctx, ch, i)
 	}
 }
+
+// BenchmarkPipeBatched benchmarks PipeBatched across batchSize values and
+// includes a Pipe baseline at equivalent total in-flight counts. The number of
+// outer workers in PipeBatched is fixed internally; only batchSize is tunable.
+func BenchmarkPipeBatched(b *testing.B) {
+	numItems := 1000
+	batchSizes := []int{1, 2, 5, 10, 20, 50, 100}
+
+	consume := func(outCh <-chan int, errCh <-chan error) {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for {
+				select {
+				case _, ok := <-outCh:
+					if !ok {
+						return
+					}
+				case _, ok := <-errCh:
+					if !ok {
+						return
+					}
+				}
+			}
+		}()
+		<-done
+	}
+
+	for _, batchSize := range batchSizes {
+		b.Run(fmt.Sprintf("PipeBatched/batch=%d", batchSize), func(b *testing.B) {
+			for b.Loop() {
+				ctx, cancel := context.WithCancel(context.Background())
+				ch := CountingSource(ctx, numItems)
+				outCh, errCh := PipeBatched(ctx, ch, DeterministicDouble, batchSize)
+				consume(outCh, errCh)
+				cancel()
+			}
+		})
+
+		b.Run(fmt.Sprintf("Pipe/workers=%d", batchSize), func(b *testing.B) {
+			for b.Loop() {
+				ctx, cancel := context.WithCancel(context.Background())
+				ch := CountingSource(ctx, numItems)
+				outCh, errCh := Pipe(ctx, ch, DeterministicDouble, batchSize)
+				consume(outCh, errCh)
+				cancel()
+			}
+		})
+	}
+}

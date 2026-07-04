@@ -13,7 +13,7 @@ func main() {
 
 	ch := Source(ctx)
 	chans := pipeline.Fork(ch, 2)
-	ch1, errCh1 := pipeline.Pipe(ctx, chans[0], Double, 20)
+	ch1, errCh1 := pipeline.PipeBatched(ctx, chans[0], Double, 10)
 	ch2, errCh2 := pipeline.Pipe(ctx, chans[1], Halve, 5)
 	outCh := pipeline.Join(ch1, ch2)
 	errCh := pipeline.Join(errCh1, errCh2)

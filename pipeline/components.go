@@ -64,6 +64,65 @@ func Pipe[X, Y any](ctx context.Context, inCh <-chan X, fn func(in X) (Y, error)
 	return outCh, errCh
 }
 
+func PipeBatched[X, Y any](ctx context.Context, inCh <-chan X, fn func(in X) (Y, error), batchSize int) (<-chan Y, <-chan error) {
+	const numBatchedWorkers = 2
+
+	outCh := make(chan Y)
+	errCh := make(chan error)
+
+	wg := sync.WaitGroup{}
+
+	for range numBatchedWorkers {
+		wg.Go(func() {
+			for {
+				batch := make([]X, 0, batchSize)
+				for len(batch) < batchSize {
+					x, ok := CancelOrRecieve(ctx, inCh)
+					if !ok {
+						break
+					}
+					batch = append(batch, x)
+				}
+				if len(batch) == 0 {
+					return
+				}
+
+				results := make([]Y, len(batch))
+				errs := make([]error, len(batch))
+				bwg := sync.WaitGroup{}
+				for i, x := range batch {
+					bwg.Go(func() {
+						y, err := fn(x)
+						results[i] = y
+						errs[i] = err
+					})
+				}
+				bwg.Wait()
+
+				for i := range batch {
+					if errs[i] != nil {
+						if !CancelOrSend(ctx, errCh, errs[i]) {
+							return
+						}
+						continue
+					}
+					if !CancelOrSend(ctx, outCh, results[i]) {
+						return
+					}
+				}
+			}
+		})
+	}
+
+	go func() {
+		wg.Wait()
+		defer close(outCh)
+		defer close(errCh)
+	}()
+
+	return outCh, errCh
+}
+
 func Fork[T any](in <-chan T, nrForks int) []<-chan T {
 	chans := make([]chan T, nrForks)
 	for i := range chans {
